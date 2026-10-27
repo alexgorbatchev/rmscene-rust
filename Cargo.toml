@@ -1,0 +1,10 @@
+[package]
+name = "rmscene"
+version = "0.1.0"
+edition = "2024"
+description = "Dependency-free reMarkable v6 scene parsing, writing and SVG rendering"
+license = "MIT"
+
+[lints.rust]
+unsafe_code = "forbid"
+
