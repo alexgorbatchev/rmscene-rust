@@ -37,7 +37,7 @@ Dependency-free Rust library for reMarkable version 6 scene parsing, constructio
 
 ## Verification and boundaries
 
-- Runtime changes require a corresponding behavioral test-file change and at least 90% line coverage, excluding `scripts/`. Develop red/green, temporarily disable the implementation to verify failures, then restore and rerun.
+- For executable behavior changes, add or update meaningful behavioral tests and apply the coverage scope and metrics in the `programming` skill. Develop red/green, temporarily disable the implementation to verify failures, then restore and rerun.
 - Keep binary decoding, nested extensions, malformed/truncated inputs, partial I/O, both point versions, palette/pen dynamics and SVG painter order covered. The synthetic Go fixtures and their provenance are in `tests/fixtures/`; do not replace golden output merely to conceal a contract regression.
 - Preserve licensing and upstream attribution. Never publish releases, tags, packages or deployments without explicit authorization.
 - Persist only standing project rules here, updating them in place; keep task progress and verification logs in `.tmp/`.
