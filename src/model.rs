@@ -10,12 +10,24 @@ pub enum TagType {
     Id = 15,
 }
 
+/// CRDT end-of-sequence sentinel (`CrdtId(0, 0)`).
+pub const END_MARKER: CrdtId = CrdtId { part1: 0, part2: 0 };
+
+/// Root group node identifier in reMarkable v6 scenes (`CrdtId(0, 1)`).
+pub const ROOT_NODE_ID: CrdtId = CrdtId { part1: 0, part2: 1 };
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CrdtId {
     pub part1: u8,
     pub part2: u64,
 }
 impl CrdtId {
+    pub const ZERO: Self = END_MARKER;
+    pub const ROOT: Self = ROOT_NODE_ID;
+
+    pub const fn new(part1: u8, part2: u64) -> Self {
+        Self { part1, part2 }
+    }
     pub fn is_zero(self) -> bool {
         self.part1 == 0 && self.part2 == 0
     }
@@ -58,9 +70,30 @@ pub struct Point {
 }
 
 /// Open numeric palette identifier: future identifiers survive a binary round trip.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct PenColor(pub i32);
 impl PenColor {
+    pub const BLACK: Self = Self(0);
+    pub const GRAY: Self = Self(1);
+    pub const WHITE: Self = Self(2);
+    pub const YELLOW: Self = Self(3);
+    pub const GREEN: Self = Self(4);
+    pub const PINK: Self = Self(5);
+    pub const BLUE: Self = Self(6);
+    pub const RED: Self = Self(7);
+    pub const GRAY_OVERLAP: Self = Self(8);
+    pub const HIGHLIGHT: Self = Self(9);
+    pub const GREEN_2: Self = Self(10);
+    pub const CYAN: Self = Self(11);
+    pub const MAGENTA: Self = Self(12);
+    pub const YELLOW_2: Self = Self(13);
+
+    pub const fn new(id: i32) -> Self {
+        Self(id)
+    }
+    pub const fn id(self) -> i32 {
+        self.0
+    }
     pub fn rgb(self) -> Color {
         let (r, g, b) = match self.0 {
             1 => (144, 144, 144),
@@ -103,9 +136,43 @@ impl fmt::Display for PenColor {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct PenTool(pub i32);
 impl PenTool {
+    pub const PAINTBRUSH_1: Self = Self(0);
+    pub const PENCIL_1: Self = Self(1);
+    pub const BALLPOINT_1: Self = Self(2);
+    pub const MARKER_1: Self = Self(3);
+    pub const FINELINER_1: Self = Self(4);
+    pub const HIGHLIGHTER_1: Self = Self(5);
+    pub const ERASER: Self = Self(6);
+    pub const MECHANICAL_PENCIL_1: Self = Self(7);
+    pub const ERASER_AREA: Self = Self(8);
+    pub const PAINTBRUSH_2: Self = Self(12);
+    pub const MECHANICAL_PENCIL_2: Self = Self(13);
+    pub const PENCIL_2: Self = Self(14);
+    pub const BALLPOINT_2: Self = Self(15);
+    pub const MARKER_2: Self = Self(16);
+    pub const FINELINER_2: Self = Self(17);
+    pub const HIGHLIGHTER_2: Self = Self(18);
+    pub const CALLIGRAPHY: Self = Self(21);
+    pub const SHADER: Self = Self(23);
+
+    /// Canonical v2 tool aliases emitted by modern reMarkable firmware.
+    pub const PAINTBRUSH: Self = Self::PAINTBRUSH_2;
+    pub const MECHANICAL_PENCIL: Self = Self::MECHANICAL_PENCIL_2;
+    pub const PENCIL: Self = Self::PENCIL_2;
+    pub const BALLPOINT: Self = Self::BALLPOINT_2;
+    pub const MARKER: Self = Self::MARKER_2;
+    pub const FINELINER: Self = Self::FINELINER_2;
+    pub const HIGHLIGHTER: Self = Self::HIGHLIGHTER_2;
+
+    pub const fn new(id: i32) -> Self {
+        Self(id)
+    }
+    pub const fn id(self) -> i32 {
+        self.0
+    }
     pub fn is_highlighter(self) -> bool {
         matches!(self.0, 5 | 18 | 23)
     }
@@ -144,6 +211,9 @@ impl Color {
             b,
             alpha: 0.0,
         }
+    }
+    pub const fn rgba(r: u8, g: u8, b: u8, alpha: f64) -> Self {
+        Self { r, g, b, alpha }
     }
     pub fn hex(self) -> String {
         format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b)
@@ -192,6 +262,20 @@ pub struct LineItem {
     pub parent_id: CrdtId,
     pub item: Item<Option<Line>>,
     pub extra_value_data: Vec<u8>,
+}
+impl LineItem {
+    /// Writes or updates the Paper Pro RGBA extension on `extra_value_data`.
+    pub fn set_highlighter_rgba(&mut self, r: u8, g: u8, b: u8, a: u8) {
+        crate::set_highlighter_rgba(&mut self.extra_value_data, r, g, b, a);
+    }
+    /// Writes or updates a [`Color`] as a Paper Pro RGBA extension on `extra_value_data`.
+    pub fn set_highlighter_color(&mut self, color: Color) {
+        crate::set_highlighter_color(&mut self.extra_value_data, color);
+    }
+    /// Extracts the Paper Pro highlighter color from `extra_value_data`, or `fallback`.
+    pub fn highlighter_color(&self, fallback: Color) -> Color {
+        crate::extract_highlighter_color(&self.extra_value_data, fallback)
+    }
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GroupItem {
@@ -331,6 +415,54 @@ impl Scene {
     }
     pub fn to_svg(&self, options: &crate::SvgOptions) -> String {
         crate::render_to_svg(self, options)
+    }
+    pub fn to_svg_filtered(
+        &self,
+        options: &crate::SvgOptions,
+        filter: &crate::LayerFilter,
+    ) -> String {
+        crate::render_to_svg_filtered(self, options, filter)
+    }
+    pub fn layers(&self) -> Vec<crate::LayerInfo> {
+        crate::list_layers(self)
+    }
+    pub fn layer_by_name(&self, name: &str) -> Option<crate::LayerInfo> {
+        crate::find_layer_by_name(self, name)
+    }
+    pub fn layer_by_id(&self, node_id: CrdtId) -> Option<crate::LayerInfo> {
+        crate::find_layer_by_id(self, node_id)
+    }
+    pub fn layer_line_items(&self, node_id: CrdtId) -> Vec<&LineItem> {
+        crate::layer_line_items(self, node_id)
+    }
+    pub fn extract_layer_by_name(&self, name: &str) -> Option<Scene> {
+        crate::extract_layer_by_name(self, name)
+    }
+    pub fn extract_layer_by_id(&self, node_id: CrdtId) -> Option<Scene> {
+        crate::extract_layer_by_id(self, node_id)
+    }
+    pub fn remove_layer_by_name(&self, name: &str) -> Option<Scene> {
+        crate::remove_layer_by_name(self, name)
+    }
+    pub fn remove_layer_by_id(&self, node_id: CrdtId) -> Option<Scene> {
+        crate::remove_layer_by_id(self, node_id)
+    }
+    pub fn replace_layer_by_name(&self, target_name: &str, replacement: &Scene) -> Option<Scene> {
+        crate::replace_layer_by_name(self, target_name, replacement)
+    }
+    pub fn replace_layer_by_id(
+        &self,
+        target_node_id: CrdtId,
+        replacement: &Scene,
+        source_node_id: Option<CrdtId>,
+    ) -> Option<Scene> {
+        crate::replace_layer_by_id(self, target_node_id, replacement, source_node_id)
+    }
+    pub fn merge_layer(&self, source: &Scene, layer_name: &str) -> Option<Scene> {
+        crate::merge_layer(self, source, layer_name)
+    }
+    pub fn merge_scene(&self, overlay: &Scene) -> Scene {
+        crate::merge_scene(self, overlay)
     }
     pub fn to_bytes(&self) -> crate::Result<Vec<u8>> {
         let mut writer = crate::DataWriter::new(Vec::new());

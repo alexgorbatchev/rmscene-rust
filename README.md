@@ -2,10 +2,10 @@
 
 # What It Does
 
-- **Binary scenes**: Decodes and constructs tagged blocks, CRDT identifiers, last-writer-wins values and version 1/2 stroke points.
+- **Binary scenes**: Decodes and constructs tagged blocks, CRDT identifiers, last-writer-wins values and version 1/2 stroke points, including high-level `SceneBuilder`/`LayerBuilder` construction and layer extraction/merge helpers.
 - **Metadata preservation**: Retains unknown blocks, trailing fields, timestamps, optional attributes and duplicate author records.
-- **Stroke rendering**: Applies pressure, speed and tilt curves across eleven tool families and exports SVG with highlighters beneath pen ink.
-- **Paper Pro colors**: Extracts BGRA highlighter colors and alpha from native stroke extensions.
+- **Stroke rendering**: Applies pressure, speed and tilt curves across eleven tool families and exports full or layer-filtered SVG with highlighters beneath pen ink.
+- **Paper Pro colors**: Encodes and extracts BGRA highlighter colors and alpha on native stroke extensions.
 
 # How It Works
 
@@ -64,12 +64,15 @@ fn main() -> rmscene::Result<()> {
 | :--- | :--- | :--- |
 | `parse(&[u8])` | `Result<Scene>` | Validates the header and decodes a complete scene. |
 | `parse_reader(impl Read)` | `Result<Scene>` | Reads and decodes a scene, propagating reader failures. |
+| `SceneBuilder` / `LayerBuilder` | `Scene` | Constructs valid v6 scenes with author/migration metadata, root/named layers and CRDT-linked strokes. |
 | `Scene::to_bytes()` | `Result<Vec<u8>>` | Encodes every block with its envelope metadata. |
 | `Scene::to_svg(&SvgOptions)` | `String` | Renders the scene's stroke items. |
+| `Scene::to_svg_filtered(&SvgOptions, &LayerFilter)` | `String` | Renders strokes filtered by visibility, layer names or layer node IDs. |
+| `Scene::layers()` / `extract_layer_*` / `merge_layer` / `replace_layer_*` | `Vec<LayerInfo>` / `Option<Scene>` | Inspects, extracts, merges, replaces or removes layers while preserving CRDT structure and unknown blocks. |
 | `Scene::lines()` / `highlighters()` | Iterators over `&Line` | Separates ordinary strokes and highlighter tools. |
 | `DataStream` / `DataWriter` | Tagged binary reader/writer | Reads or constructs individual primitives, values, points and blocks. |
 | `Pen::new(PenTool, PenColor, f64)` | `Pen` | Calculates segment width, color and opacity from point telemetry. |
-| `extract_highlighter_color(&[u8], Color)` | `Color` | Decodes a BGRA extension with a supplied fallback. |
+| `encode_highlighter_rgba` / `extract_highlighter_color` | `[u8; 6]` / `Color` | Symmetrically encodes and decodes Paper Pro BGRA color extensions. |
 
 Public fields expose envelope versions, timestamps and preserved extension bytes. `LwwValue::value_is_ascii` preserves the binary string encoding flag; it applies to string values. Palette and tool IDs use open numeric types so unrecognized identifiers survive decoding.
 
